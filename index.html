@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TailWatch — Solana Long-Tail Survival Radar</title>
+<meta name="description" content="A live radar for the newest Solana pools: survival scores, risk flags and the long-tail funnel, powered by the CoinGecko API.">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📡</text></svg>">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">📡</div>
+    <div>
+      <h1>TailWatch</h1>
+      <p class="tagline">The Solana long-tail survival radar — is this pool alive, tradeable, or already a ghost?</p>
+    </div>
+  </div>
+  <div class="top-meta">
+    <div class="sol-chip" id="solChip" title="SOL price, CoinGecko API">SOL <span id="solPrice">…</span> <span id="solChange"></span></div>
+    <div class="status-chip" id="statusChip">Loading…</div>
+    <button id="refreshBtn" class="btn" title="Fetch fresh data from the CoinGecko API">↻ Refresh</button>
+    <details class="settings">
+      <summary class="btn">API key</summary>
+      <div class="settings-body">
+        <p>Optional. Paste a CoinGecko key for higher rate limits (hackathon builders get a free Analyst key). Stored <b>only in your browser</b>, never sent anywhere except CoinGecko.</p>
+        <input id="keyInput" type="password" placeholder="CG-…" autocomplete="off">
+        <label><input type="radio" name="keyType" value="demo" checked> Demo key</label>
+        <label><input type="radio" name="keyType" value="pro"> Pro / Analyst key</label>
+        <div class="row">
+          <button id="keySave" class="btn primary">Save</button>
+          <button id="keyClear" class="btn">Clear</button>
+        </div>
+      </div>
+    </details>
+  </div>
+</header>
+
+<main>
+  <section class="insight-grid">
+    <div class="card funnel-card">
+      <h2>🕳️ The Long-Tail Funnel</h2>
+      <p class="sub">What actually happens to the newest Solana pools, measured live from CoinGecko onchain data.</p>
+      <div class="funnel-stats" id="funnelStats">
+        <div class="stat"><span class="stat-num" id="fTotal">–</span><span class="stat-label">new pools tracked</span></div>
+        <div class="stat danger"><span class="stat-num" id="fGhost">–</span><span class="stat-label">already ghosts (&lt;$500 liq. or score &lt;25)</span></div>
+        <div class="stat"><span class="stat-num" id="f10k">–</span><span class="stat-label">crossed $10k liquidity</span></div>
+        <div class="stat"><span class="stat-num" id="f50k">–</span><span class="stat-label">crossed $50k liquidity</span></div>
+        <div class="stat"><span class="stat-num" id="f100k">–</span><span class="stat-label">crossed $100k liquidity</span></div>
+        <div class="stat"><span class="stat-num" id="fMedian">–</span><span class="stat-label">median liquidity</span></div>
+      </div>
+      <div class="funnel-bar" id="funnelBar" title="Share of tracked pools by liquidity tier"></div>
+      <div class="funnel-legend">
+        <span><i class="dot d-ghost"></i>&lt;$1k</span><span><i class="dot d-thin"></i>$1–10k</span><span><i class="dot d-mid"></i>$10–50k</span><span><i class="dot d-deep"></i>$50k+</span>
+      </div>
+    </div>
+    <div class="card brief-card">
+      <h2>📝 Radar Brief</h2>
+      <p class="sub">Auto-written from the live numbers — no hand-waving, every claim traces to the data below.</p>
+      <p id="briefText" class="brief">Crunching the newest pools…</p>
+      <div class="row">
+        <button id="copyBrief" class="btn">Copy brief</button>
+        <button id="copyPost" class="btn primary">Copy X post</button>
+      </div>
+      <p class="tiny">Data: CoinGecko API (onchain, Solana). Scores are a transparent heuristic — see the formula below, DYOR.</p>
+    </div>
+  </section>
+
+  <section class="card dex-card">
+    <h2>🏭 Survival by birthplace — DEX / launchpad</h2>
+    <p class="sub">The same funnel, split by where pools are born. Birthplace is the cheapest survival signal there is.</p>
+    <div id="dexPanel"></div>
+    <p id="dexInsight" class="dex-insight"></p>
+    <p class="tiny">Grouped live from the tracked new pools · Data: CoinGecko API (onchain, Solana).</p>
+  </section>
+
+  <section class="controls card">
+    <input id="search" type="search" placeholder="Search name, symbol or address…">
+    <select id="dexFilter"><option value="">All DEXes</option></select>
+    <select id="liqFilter">
+      <option value="0">Any liquidity</option>
+      <option value="1000">≥ $1k liquidity</option>
+      <option value="10000">≥ $10k liquidity</option>
+      <option value="50000">≥ $50k liquidity</option>
+    </select>
+    <select id="verdictFilter">
+      <option value="">All verdicts</option>
+      <option value="alive">🟢 Alive &amp; kicking</option>
+      <option value="fighting">🟡 Fighting</option>
+      <option value="fading">🟠 Fading</option>
+      <option value="ghost">⚪ Ghost</option>
+    </select>
+    <select id="sortBy">
+      <option value="score">Sort: Survival Score</option>
+      <option value="new">Sort: Newest</option>
+      <option value="liq">Sort: Liquidity</option>
+      <option value="vol">Sort: 24h volume</option>
+      <option value="mom">Sort: 1h momentum</option>
+    </select>
+    <label class="watch-toggle"><input type="checkbox" id="watchOnly"> ★ Watching only</label>
+    <label class="watch-toggle"><input type="checkbox" id="includeTrending" checked> Include trending pools</label>
+    <span class="count" id="resultCount"></span>
+  </section>
+
+  <section id="grid" class="grid" aria-live="polite"></section>
+  <p id="emptyMsg" class="empty" hidden>No pools match those filters. The long tail is long — loosen a filter or two.</p>
+
+  <section class="card method">
+    <h2>🧮 How the Survival Score works</h2>
+    <p>Every pool is scored 0–100 from CoinGecko onchain data only. No vibes, no black box — the formula is the product:</p>
+    <ul class="formula">
+      <li><b>Liquidity depth — 30 pts.</b> Log-scale on pool reserves: $100 ≈ 0, $1k ≈ 10, $10k ≈ 20, $100k+ ≈ 30.</li>
+      <li><b>Turnover health — 20 pts.</b> 24h volume ÷ liquidity. Dead pools (no flow) and absurd churn (volume &gt;50× liquidity) both score low; a steady 0.5–10× scores full marks.</li>
+      <li><b>Two-sided flow — 20 pts.</b> Buys <i>and</i> sells in the trade mix. A pool you can't sell out of is a trap, so real sell activity earns up to 6 bonus points.</li>
+      <li><b>Trader breadth — 15 pts.</b> Unique traders (log scale). One wallet washing a pool is not a market.</li>
+      <li><b>Maturity — 10 pts.</b> Pools that survive their first hours earn up to 10.</li>
+      <li><b>Volatility sanity — 5 pts.</b> A calm chart earns 5; a +1,000% one-hour candle earns 0.</li>
+    </ul>
+    <p>Verdicts: <b>≥70</b> Alive &amp; kicking · <b>45–69</b> Fighting · <b>25–44</b> Fading · <b>&lt;25</b> Ghost. Flags call out specific traps: ghost liquidity, one-way doors (buys, no sells), wash-like churn, parabolic moves, concentrated flow and pools that went quiet.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Built for the <b>Long Tail Hackathon</b> (Superteam Earn × CoinGecko API) — Analytics, Data &amp; Media track. All market data: <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a>. TailWatch is an analytics toy, not financial advice.</p>
+</footer>
+
+<div id="drawerBackdrop" class="backdrop" hidden></div>
+<aside id="drawer" class="drawer" hidden aria-label="Pool detail"></aside>
+
+<script src="app.js"></script>
+</body>
+</html>

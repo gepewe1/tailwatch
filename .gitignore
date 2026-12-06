@@ -1,0 +1,3 @@
+# Never commit API keys — leaked keys disqualify.
+.env
+__pycache__/
